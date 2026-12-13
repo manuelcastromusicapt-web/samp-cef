@@ -51,7 +51,7 @@
     const webmType = document.createElement("video").canPlayType('video/webm; codecs="vp9, opus"');
     const h264Type = document.createElement("video").canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"');
     report("VP9 + Opus", Boolean(webmType), webmType || "unsupported");
-    report("H.264 + AAC", !h264Type, h264Type || "unsupported as expected", true);
+    report("H.264 + AAC", Boolean(h264Type), h264Type || "unsupported");
 
     const video = document.getElementById("webm");
     video.volume = 0.15;
@@ -60,9 +60,9 @@
     video.play().catch((error) => report("WebM playback", false, error.message));
 
     const h264 = document.getElementById("h264");
-    h264.addEventListener("playing", () => report("H.264 playback", false, "unexpectedly playable", true));
-    h264.addEventListener("error", () => report("H.264 playback", true, "unsupported as expected", true));
-    h264.play().catch(() => report("H.264 playback", true, "unsupported as expected", true));
+    h264.addEventListener("playing", () => report("H.264 playback", true, `${h264.videoWidth}x${h264.videoHeight}`));
+    h264.addEventListener("error", () => report("H.264 playback", false, `media error ${h264.error?.code ?? "unknown"}`));
+    h264.play().catch((error) => report("H.264 playback", false, error.message));
 
     report("HTTP fetch", false, "pending");
     const httpTimeout = AbortSignal.timeout(5000);

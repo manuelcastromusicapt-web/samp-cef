@@ -1,0 +1,108 @@
+name: Client package (H.264 + AAC)
+
+# Builds the client against the CEF release made by cef-codecs.yml, so changes
+# to the plugin take minutes instead of rebuilding Chromium.
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      attach_to_release: { type: boolean, default: false }
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build_client:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the CEF release
+        id: cef
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(jq -r .cefVersion cef-distribution.json)"
+          tag="cef-${version%%+*}-codecs-win32"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No release $tag yet. Run 'Build CEF with H.264 + AAC' first."
+          fi
+
+      - name: Download CEF with codecs
+        if: steps.cef.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.cef.outputs.tag }}
+        run: |
+          gh release download "$TAG" --dir codec-cef --pattern '*_windows32_minimal.tar.bz2*'
+          (cd codec-cef && sha256sum -c ./*.sha256)
+          archive="$(ls codec-cef/*.tar.bz2)"
+          node scripts/use-codec-cef.mjs "$archive" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          node scripts/download-cef.mjs --archive "$archive" --output "$RUNNER_TEMP/cef"
+          echo "CEF_PATH=$(cygpath -m "$RUNNER_TEMP/cef")" >> "$GITHUB_ENV"
+
+      - name: DirectX SDK cache
+        if: steps.cef.outputs.found == 'true'
+        id: dx-cache
+        uses: actions/cache@v4
+        with:
+          path: dxsdk
+          key: directx-x86-v2
+
+      - name: Install DirectX SDK
+        if: steps.cef.outputs.found == 'true' && steps.dx-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fL https://download.microsoft.com/download/a/e/7/ae743f1f-632b-4809-87a9-aa1bb3458e31/DXSDK_Jun10.exe -o _DX2010_.exe
+          7z x _DX2010_.exe DXSDK/Lib/x86 -o_DX2010_
+          mv _DX2010_/DXSDK dxsdk
+          rm -rf _DX2010_ _DX2010_.exe
+
+      - name: Install stable + i686 target (MSVC)
+        if: steps.cef.outputs.found == 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: i686-pc-windows-msvc
+
+      - name: Build client (i686)
+        if: steps.cef.outputs.found == 'true'
+        run: |
+          export DX_SDK="$(cygpath -m "$PWD/dxsdk/Lib/x86")"
+          export DX_SDK_DIR="$(cygpath -m "$PWD/dxsdk")"
+          cargo build --release --target i686-pc-windows-msvc
+
+      - name: Make a package
+        if: steps.cef.outputs.found == 'true'
+        run: |
+          node scripts/package-client.mjs --cef "$CEF_PATH" --output redist
+          (cd redist && 7z a -tzip cef.zip cef.asi cef package-manifest.json)
+
+      - uses: actions/upload-artifact@v4
+        if: steps.cef.outputs.found == 'true'
+        with:
+          name: cef-client-h264
+          path: redist/cef.zip
+
+      - uses: actions/upload-artifact@v4
+        if: steps.cef.outputs.found == 'true'
+        with:
+          name: cef-server-windows
+          path: target/i686-pc-windows-msvc/release/cef_server.dll
+
+      - name: Attach to the release
+        if: steps.cef.outputs.found == 'true' && inputs.attach_to_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.cef.outputs.tag }}
+        run: gh release upload "$TAG" redist/cef.zip target/i686-pc-windows-msvc/release/cef_server.dll --clobber

@@ -1,6 +1,6 @@
 # CEF 150 client smoke test
 
-This fixture checks that the CEF 150 client preserves the behavior of the previous plugin while using the official non-proprietary runtime.
+This fixture checks that the CEF 150 client preserves the behavior of the previous plugin while using the CEF runtime built with H.264 and AAC.
 
 It covers:
 
@@ -10,7 +10,7 @@ It covers:
 - software OSR animation, resizing, keyboard, and mouse input;
 - an external browser attached to an SA:MP object texture;
 - VP9 + Opus playback;
-- expected H.264 + AAC unavailability.
+- H.264 + AAC playback.
 
 ## Assets
 
@@ -39,4 +39,4 @@ The HTTP probe listens on `127.0.0.1:18080`. With the default SA:MP port `7777` 
 
 ## Expected result
 
-The overlay reports successful JS API discovery, HTTP and IPC round trips, WebM playback, and rejected H.264 playback. Selecting **Show object texture** hides the overlay and displays a cyan/magenta checker with `CEF 150 OBJECT` on the spawned object.
+The overlay reports successful JS API discovery, HTTP and IPC round trips, WebM playback, and H.264 playback. Selecting **Show object texture** hides the overlay and displays a cyan/magenta checker with `CEF 150 OBJECT` on the spawned object.

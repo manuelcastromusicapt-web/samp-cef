@@ -10,12 +10,22 @@ This repository is a framework/SDK rather than a standalone mod. Using it requir
 | --- | --- |
 | Client | Windows x86, Windows 10 or newer |
 | SA:MP client | 0.3.DL R1, 0.3.7 R1, and 0.3.7 R3; DL R1 and R3-2 are covered by smoke tests |
-| CEF | Official stable `windows32` standard distribution, CEF 150 |
+| CEF | CEF 150 `windows32`; the H.264 + AAC build is compiled from the same CEF commit |
 | Rendering | Software BGRA off-screen rendering; GPU and GPU compositing are currently disabled |
-| Media | WebM VP9 + Opus; proprietary H.264 + AAC codecs are not included |
+| Media | WebM VP9 + Opus, and H.264 + AAC with the self-built CEF (see below) |
 | Server | SA:MP plugin and native open.mp component |
 
 SA:MP 0.3.7 R2 is not currently supported by the client API. Do not mix client binaries from different SA:MP revisions.
+
+## H.264 + AAC build (GitHub Actions)
+
+1. Keep the repository **public**. The build needs far more runner time than a private repository's free minutes.
+2. Open the **Actions** tab, enable workflows, then run **Build CEF with H.264 + AAC**. It takes a day or more.
+3. Download `cef.zip` from the release `cef-<version>-codecs-win32` and extract it into the GTA directory.
+
+Later pushes only rebuild the client against that release. If a CEF build job fails, use **Re-run failed jobs** on the same run.
+
+H.264 and AAC are covered by patents. If you distribute these binaries, any licences that apply are your responsibility.
 
 ## Features
 

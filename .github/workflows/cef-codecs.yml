@@ -1,0 +1,90 @@
+name: Build CEF with H.264 + AAC
+run-name: CEF with H.264 + AAC, then the client
+
+# Started by hand: Actions > this workflow > Run workflow.
+# 1. builds 32-bit CEF from source with the codecs (a day or more),
+# 2. publishes it as a release of this repository,
+# 3. builds the SA:MP client against it and attaches cef.zip to that release.
+# The CEF version is the one pinned in cef-distribution.json.
+
+on:
+  workflow_dispatch:
+    inputs:
+      resume_run:
+        description: Carry on from a build tree another run left (its run id); empty = start fresh
+        default: ""
+      resume_part:
+        description: Job number of that tree, as in the artifact cef-state-win32-<number>
+        default: ""
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: cef-codecs
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      cef_version: ${{ steps.read.outputs.cef_version }}
+      tag: ${{ steps.read.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          version="$(jq -r .cefVersion cef-distribution.json)"
+          echo "cef_version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=cef-${version%%+*}-codecs-win32" >> "$GITHUB_OUTPUT"
+
+  cef:
+    needs: version
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/cef-chain.yml
+    with:
+      cef_version: ${{ needs.version.outputs.cef_version }}
+      resume_run: ${{ inputs.resume_run }}
+      resume_part: ${{ inputs.resume_part }}
+
+  publish:
+    needs: [version, cef]
+    if: ${{ !cancelled() && needs.cef.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cef-distrib-win32
+          path: dist
+      - name: Publish the CEF release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.cef_version }}
+        run: |
+          cd dist
+          sha256sum -c ./*.sha256
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" ./* --clobber
+          else
+            gh release create "$TAG" ./* --target "$GITHUB_SHA" \
+              --title "CEF $VERSION with H.264 + AAC (win32)" \
+              --notes "Built from source with proprietary_codecs=true ffmpeg_branding=Chrome."
+          fi
+
+  client:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/client.yml
+    with:
+      attach_to_release: true
